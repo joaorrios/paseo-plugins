@@ -1,0 +1,18 @@
+node_modules/
+dist/
+plugins/smooth-chat/client/addon.cjs
+.DS_Store
+.env
+.env.*
+*.log
+.dev/
+.paseo/
+dist-npm/
+
+# Dev-only material that stays in the private dev repo
+.agents/
+.codecaine/
+dev/perf-probe/
+docs/qa-evidence/
+releases/
+*.zip
