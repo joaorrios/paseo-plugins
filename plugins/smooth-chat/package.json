@@ -24,7 +24,8 @@
     "client/native",
     "server",
     "client/kit",
-    "THIRD_PARTY_NOTICES.txt"
+    "THIRD_PARTY_NOTICES.txt",
+    "media/icon.png"
   ],
   "type": "module",
   "scripts": {

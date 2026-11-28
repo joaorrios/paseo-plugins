@@ -2,6 +2,16 @@
   "id": "smooth-chat",
   "name": "Smooth Chat",
   "description": "Comment on passages of agent replies, see what they mean and write prompts in Markdown, right in the Paseo chat.",
+  "icon": "media/icon.png",
+  "media": [
+    "media/thumbnail.png",
+    "media/hero.png",
+    "media/comments.png",
+    "media/context.png",
+    "media/markdown.png",
+    "media/previews.png",
+    "media/library.png"
+  ],
   "requirements": {
     "paseo": ">=0.11.2"
   },
@@ -16,7 +26,15 @@
     }
   },
   "build": [
-    ["npm", "ci", "--ignore-scripts"],
-    ["npm", "run", "build"]
+    [
+      "npm",
+      "ci",
+      "--ignore-scripts"
+    ],
+    [
+      "npm",
+      "run",
+      "build"
+    ]
   ]
 }

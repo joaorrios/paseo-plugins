@@ -65,6 +65,7 @@ const files = [
   "OVERVIEW.zh-CN.md",
   "LICENSE",
   "THIRD_PARTY_NOTICES.txt",
+  "media/icon.png",
 ];
 const hashes = {};
 for (const file of files) {
@@ -73,10 +74,12 @@ for (const file of files) {
   const target = path.join(directory, file);
   await mkdir(path.dirname(target), { recursive: true });
   await cp(source, target);
-  // Git preparation is unnecessary in the self-contained ready archive.
+  // Git preparation is unnecessary in the self-contained ready archive, and the
+  // screenshots are for the registry, which reads them from the Git commit.
   if (file === "paseo-plugin.json") {
     const manifest = JSON.parse(await readFile(target, "utf8"));
     delete manifest.build;
+    delete manifest.media;
     await writeFile(target, JSON.stringify(manifest, null, 2) + "\n");
   }
   hashes[file] = createHash("sha256")
