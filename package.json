@@ -1,0 +1,23 @@
+{
+  "name": "paseo-plugins",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "npm --prefix plugins/smooth-chat run build",
+    "typecheck": "npm --prefix plugins/smooth-chat run typecheck",
+    "test": "npm --prefix plugins/smooth-chat test",
+    "package": "npm --prefix plugins/smooth-chat run package",
+    "lint": "oxlint --ignore-pattern plugins/smooth-chat/client/addon.cjs plugins scripts",
+    "format": "oxfmt plugins/smooth-chat/client plugins/smooth-chat/shared plugins/smooth-chat/server plugins/smooth-chat/test plugins/smooth-chat/scripts plugins/smooth-chat/index.client.tsx plugins/smooth-chat/index.server.ts scripts package.json",
+    "check:i18n": "node scripts/i18n/check-locales.mjs",
+    "i18n:glossary": "node scripts/i18n/build-glossary.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.3",
+    "oxfmt": "0.46.0",
+    "oxlint": "1.61.0",
+    "typescript": "5.9.3"
+  }
+}

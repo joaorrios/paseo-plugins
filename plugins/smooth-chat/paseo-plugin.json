@@ -1,0 +1,41 @@
+{
+  "id": "smooth-chat",
+  "name": "Smooth Chat",
+  "description": "Comment on excerpts of agent replies, see what they mean and write prompts in Markdown, right in the Paseo chat.",
+  "icon": "media/icon.png",
+  "media": [
+    "https://cdn.jsdelivr.net/gh/joaorrios/paseo-plugins@smooth-chat-v1.0.0/plugins/smooth-chat/media/preview.mp4",
+    "media/thumbnail.png",
+    "media/feature-comment.png",
+    "media/feature-context.png",
+    "media/preview-pr.png",
+    "media/preview-issue.png",
+    "media/preview-code.png",
+    "media/feature-links.png",
+    "media/library.png",
+    "media/feature-android.png",
+    "media/feature-markdown.png",
+    "media/feature-blocks-skill.png",
+    "media/feature-blocks-file.png",
+    "media/feature-suggestions.png",
+    "media/feature-host-first.png",
+    "media/settings.png"
+  ],
+  "requirements": {
+    "paseo": ">=0.11.2"
+  },
+  "translations": {
+    "pt-BR": {
+      "name": "Smooth Chat",
+      "description": "Comente trechos das respostas dos agentes, entenda o que significam e escreva prompts em Markdown, direto no chat do Paseo."
+    },
+    "zh-CN": {
+      "name": "Smooth Chat",
+      "description": "直接在 Paseo 聊天中评论 Agent 回复中的段落、了解这些段落的含义，并用 Markdown 撰写提示词。"
+    }
+  },
+  "build": [
+    ["npm", "ci", "--ignore-scripts"],
+    ["npm", "run", "build"]
+  ]
+}
