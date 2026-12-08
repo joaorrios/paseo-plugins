@@ -50,7 +50,10 @@ export interface MessageProps {
   }[];
 }
 export interface HostModules {
-  shortcuts: import("./keyboard.web").NativeShortcutRouter;
+  /** Paseo 0.19 and earlier. */
+  shortcuts?: import("./keyboard.web").NativeShortcutRouter;
+  /** Paseo 0.20.0 and later: the hook that returns the app's keybinding registry. */
+  keybindings?: { useKeybindingRegistry(): import("./keyboard.web").KeybindingRegistry };
   hostIdFor(client: import("@getpaseo/plugin/client").PluginClientContext): string;
   /** Loaded plugin clients of every host, as Paseo's registry lists them. */
   installedPlugins(): readonly import("./side-chat.web").InstalledPlugin[];
@@ -105,7 +108,10 @@ export interface LinkBrowserModules {
   /** Opens the target in the workspace's remembered side pane, splitting once if needed. */
   openWorkspaceTargetBeside(input: {
     workspaceKey: string | null;
-    target: { kind: "browser"; browserId: string } | { kind: "file"; path: string };
+    target:
+      | { kind: "browser"; browserId: string }
+      | { kind: "file"; path: string }
+      | { kind: "terminal"; terminalId: string };
   }): string | null;
   parseHostWorkspaceRouteFromPathname(
     pathname: string,
@@ -282,12 +288,17 @@ export const MODULE_IDS = {
   },
 } as const;
 
-type RequiredModule = keyof (typeof MODULE_IDS)["0.11.2"];
+// Paseo 0.20.0 replaced the shortcut resolver with a keybinding registry: `shortcuts` is
+// optional, and `keybindings` reaches the registry from inside the composer.
+type RequiredModule = Exclude<keyof (typeof MODULE_IDS)["0.11.2"], "shortcuts">;
 // Autocomplete tokens need the first two, a command clicked in a reply the third, and links
 // opened in Paseo's browser the next three; without them the composer still works, minus that
 // feature.
 // The last three run another plugin's slash command, as the composer does.
 type OptionalModule =
+  | "shortcuts"
+  | "keybindings"
+  | "inputShell"
   | "autocomplete"
   | "commands"
   | "editingSession"
@@ -309,7 +320,6 @@ export type ModuleIds = Record<RequiredModule, number> & Partial<Record<Optional
 export const MODULE_SPECS: Record<RequiredModule, ModuleSpec> = {
   runtime: { exports: ["UnistylesRuntime", "useUnistyles"], reexport: true },
   registry: { exports: ["pluginRegistry"] },
-  shortcuts: { exports: ["resolveKeyboardShortcut"] },
   images: { exports: ["collectImageFilesFromClipboardData", "filesToImageAttachments"] },
   client: { exports: ["DaemonClient"] },
   input: { exports: ["EditingTextInput"] },
@@ -318,7 +328,17 @@ export const MODULE_SPECS: Record<RequiredModule, ModuleSpec> = {
   message: { exports: ["UserMessage"] },
   draft: { exports: ["useAgentInputDraft"] },
 };
+// Paseo 0.20.0 adds a styled `EditingTextInput` around the real one, so the plain spec finds
+// two; the real one is the one that listens for IME composition.
+export const INPUT_MARKED_SPEC: ModuleSpec = {
+  exports: ["EditingTextInput"],
+  marker: "compositionstart",
+};
 export const OPTIONAL_MODULE_SPECS: Record<OptionalModule, ModuleSpec> = {
+  shortcuts: { exports: ["resolveKeyboardShortcut"] },
+  keybindings: { exports: ["useKeybindingRegistry", "useKeybindings"] },
+  // The styled input the 0.20.0 composer renders, so the composer's own ref reaches the shell.
+  inputShell: { exports: ["EditingTextInput"], marker: "extraMuted" },
   autocomplete: { exports: ["useAgentAutocomplete"] },
   commands: { exports: ["useAgentCommandsQuery"] },
   editingSession: { exports: ["ComposerEditingSession", "ComposerEditingSessions"] },
@@ -357,7 +377,14 @@ export function requireHostModules(ids: ModuleIds): HostModules {
     } & import("./side-chat.web").InstalledPlugin)[];
   };
   return {
-    shortcuts: requireModule(ids.shortcuts) as unknown as HostModules["shortcuts"],
+    shortcuts:
+      ids.shortcuts === undefined
+        ? undefined
+        : (requireModule(ids.shortcuts) as unknown as HostModules["shortcuts"]),
+    keybindings:
+      ids.keybindings === undefined
+        ? undefined
+        : (requireModule(ids.keybindings) as unknown as HostModules["keybindings"]),
     hostIdFor(client) {
       // The registry owns this exact API instance, even when no sidebar is mounted.
       const installation = registry.getSnapshot().find((entry) => entry.paseo === client.paseo);
@@ -372,7 +399,7 @@ export function requireHostModules(ids: ModuleIds): HostModules {
     client: (requireModule(ids.client).DaemonClient as { prototype: HostModules["client"] })
       .prototype,
     refresh: () => runtime.updateTheme(runtime.themeName, (theme) => ({ ...theme })),
-    input: requireModule(ids.input).EditingTextInput as HostModules["input"],
+    input: requireModule(ids.inputShell ?? ids.input).EditingTextInput as HostModules["input"],
     composer: requireModule(ids.composer).Composer as HostModules["composer"],
     pill: requireModule(ids.pill) as unknown as HostModules["pill"],
     message: requireModule(ids.message).UserMessage as HostModules["message"],

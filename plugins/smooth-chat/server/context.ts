@@ -26,8 +26,8 @@ import {
   transcriptMessages,
   type Explanation,
 } from "../shared/context";
-import { LEGACY_PLUGIN_IDS, PLUGIN_ID } from "../shared/comments";
-import { pluginDataDir } from "./legacy";
+import { PLUGIN_ID } from "../shared/comments";
+import { pluginDataDir } from "./data-dir";
 
 type Paseo = PluginHandlerContext["paseo"];
 type Agent = NonNullable<ReturnType<ReturnType<Paseo["agents"]["ref"]>["current"]>>;
@@ -35,11 +35,7 @@ type ContextModel = (typeof CONTEXT_MODELS)[number];
 
 export const CONTEXT_LABEL = `${PLUGIN_ID}.context`;
 const IN_PLACE_LABEL = `${PLUGIN_ID}.context-in-place`;
-/** Labels of helpers started under an earlier plugin ID, still cleaned up as ours. */
-const CONTEXT_LABELS = [PLUGIN_ID, ...LEGACY_PLUGIN_IDS].map((id) => ({
-  context: `${id}.context`,
-  inPlace: `${id}.context-in-place`,
-}));
+const CONTEXT_LABELS = [{ context: CONTEXT_LABEL, inPlace: IN_PLACE_LABEL }];
 const PAGE = 500;
 const MAX_ENTRIES = 3000;
 const RUN_TIMEOUT_MS = 2 * 60_000;

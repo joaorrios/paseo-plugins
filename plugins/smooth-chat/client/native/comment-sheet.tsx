@@ -14,7 +14,7 @@ import {
 } from "react";
 import { Pressable, Text, View, type TextInput as NativeTextInput } from "react-native";
 import type { PluginButtonContentProps, PluginClientContext } from "@getpaseo/plugin/client";
-import { Icon, TextInput, useToast } from "@getpaseo/plugin/client/ui";
+import { Icon, ScrollView, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import {
   EmptyState,
   KitProvider,
@@ -565,16 +565,33 @@ function CommentSheet({
 }
 
 /**
- * The popover content of the "Comment" pill; a bottom sheet on the phone. The surface scrolls
- * itself (the sheet up to 80% of the screen, the popover up to 440), so the content does not.
+ * The popover content of the "Comment" pill; a bottom sheet on the phone. Up to Paseo 0.19 the
+ * surface scrolls itself (the sheet up to 80% of the screen, the popover up to 440), so the
+ * content does not. From 0.20.0 (`rawPopover`) the surface is a raw canvas and the content
+ * brings its own scroll view, as Paseo's plugin reference asks.
  */
-export function createCommentSheet(client: PluginClientContext, bridge: AppBridge) {
+export function createCommentSheet(
+  client: PluginClientContext,
+  bridge: AppBridge,
+  rawPopover: boolean,
+) {
   return function CommentSheetContent(props: PluginButtonContentProps): ReactElement {
+    const body = <CommentSheet client={client} bridge={bridge} props={props} />;
     return (
       <KitProvider theme={props.theme} compact={props.layout.compact}>
-        <View style={{ padding: space[4], gap: space[3] }}>
-          <CommentSheet client={client} bridge={bridge} props={props} />
-        </View>
+        {rawPopover ? (
+          <View style={{ flex: 1, minHeight: 0 }}>
+            <ScrollView
+              style={{ flex: 1 }}
+              contentContainerStyle={{ padding: space[4], gap: space[3] }}
+              keyboardShouldPersistTaps="handled"
+            >
+              {body}
+            </ScrollView>
+          </View>
+        ) : (
+          <View style={{ padding: space[4], gap: space[3] }}>{body}</View>
+        )}
       </KitProvider>
     );
   };

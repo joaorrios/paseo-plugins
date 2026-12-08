@@ -49,6 +49,34 @@ export function editorKeyboardScope(): Plugin {
   });
 }
 
+type ShortcutKey = Pick<
+  KeyboardEvent,
+  "key" | "code" | "shiftKey" | "metaKey" | "ctrlKey" | "altKey"
+> &
+  Partial<Pick<KeyboardEvent, "isComposing" | "keyCode">>;
+
+/**
+ * Shift+Tab in one of our rich editors that can reduce structure (a list item, a quote).
+ * The host captures Shift+Tab before the editor to cycle agent modes; this exact editor
+ * gets it only when it has something to outdent.
+ */
+function editorTakesShiftTab(event: ShortcutKey, target: unknown): boolean {
+  if (
+    event.key !== "Tab" ||
+    !event.shiftKey ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.isComposing ||
+    event.keyCode === 229 ||
+    !(target instanceof HTMLElement)
+  )
+    return false;
+  const element = target.closest<HTMLElement>("[data-rich-composer]");
+  const view = element && editors.get(element);
+  return !!view?.editable && !view.composing && outdent(view.state);
+}
+
 export function reserveEditorOutdent(router: NativeShortcutRouter): () => void {
   const original = router.resolveKeyboardShortcut;
   const resolve: NativeShortcutRouter["resolveKeyboardShortcut"] = (input) => {
@@ -56,28 +84,56 @@ export function reserveEditorOutdent(router: NativeShortcutRouter): () => void {
     const { event, chordState } = input;
     if (
       isModeCycle(result.match) &&
-      event.key === "Tab" &&
-      event.shiftKey &&
-      !event.metaKey &&
-      !event.ctrlKey &&
-      !event.altKey &&
-      !event.isComposing &&
-      event.keyCode !== 229 &&
       chordState.step === 0 &&
-      event.target instanceof HTMLElement
-    ) {
-      const element = event.target.closest<HTMLElement>("[data-rich-composer]");
-      const view = element && editors.get(element);
-      // The host captures Shift+Tab before the editor to cycle agent modes.
-      // Leave it to ProseMirror only when this exact editor can reduce structure.
-      if (view?.editable && !view.composing && outdent(view.state))
-        return { ...result, match: null, preventDefault: false };
-    }
+      editorTakesShiftTab(event, event.target)
+    )
+      return { ...result, match: null, preventDefault: false };
     return result;
   };
   router.resolveKeyboardShortcut = resolve;
   return () => {
     if (router.resolveKeyboardShortcut === resolve) router.resolveKeyboardShortcut = original;
+  };
+}
+
+/**
+ * Paseo 0.20.0's keybinding registry. Its window listener hands `dispatchKeyDown` a copy of
+ * the key fields without the target, so the focused element stands in for it.
+ */
+export interface KeybindingRegistry {
+  dispatchKeyDown(event: ShortcutKey, context: unknown): unknown;
+  getChordState?(): { step: number };
+}
+
+// What the registry returns for a key no binding takes: the event goes on untouched.
+const UNHANDLED = {
+  handled: false,
+  chordPending: false,
+  preventDefault: false,
+  stopPropagation: false,
+  binding: null,
+};
+
+/**
+ * The 0.20.0 form of `reserveEditorOutdent` and `reserveCommentShortcut`: before the registry
+ * matches a binding, Shift+Tab goes to an editor that can outdent and Cmd+L (Ctrl+L) to a
+ * shown commentable selection.
+ */
+export function reserveKeybindings(
+  registry: KeybindingRegistry,
+  hasSelection: () => boolean,
+): () => void {
+  const original = registry.dispatchKeyDown;
+  const dispatch: KeybindingRegistry["dispatchKeyDown"] = function (this: unknown, event, context) {
+    if ((registry.getChordState?.().step ?? 0) === 0) {
+      if (editorTakesShiftTab(event, document.activeElement)) return UNHANDLED;
+      if (isCommentShortcut(event) && hasSelection()) return UNHANDLED;
+    }
+    return original.call(this, event, context);
+  };
+  registry.dispatchKeyDown = dispatch;
+  return () => {
+    if (registry.dispatchKeyDown === dispatch) registry.dispatchKeyDown = original;
   };
 }
 
@@ -109,7 +165,15 @@ export function isSideChatShortcut(
   const { key, code, metaKey, ctrlKey, altKey, isComposing } = event;
   return (
     event.shiftKey &&
-    isCommentShortcut({ key, code, metaKey, ctrlKey, altKey, isComposing, shiftKey: false })
+    isCommentShortcut({
+      key,
+      code,
+      metaKey,
+      ctrlKey,
+      altKey,
+      isComposing,
+      shiftKey: false,
+    })
   );
 }
 

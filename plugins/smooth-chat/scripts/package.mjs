@@ -19,7 +19,6 @@ const files = [
   "client/addon.d.cts",
   "client/sent-comments.tsx",
   "client/features.ts",
-  "client/legacy-storage.ts",
   "client/settings.tsx",
   "client/picker-order.native.ts",
   "client/library.tsx",
@@ -58,8 +57,9 @@ const files = [
   "server/claude-tap.ts",
   "server/prompt-suggestions.ts",
   "server/mentions.ts",
+  "server/workspace-paths.ts",
+  "server/data-dir.ts",
   "server/context.ts",
-  "server/legacy.ts",
   "OVERVIEW.md",
   "OVERVIEW.pt-BR.md",
   "OVERVIEW.zh-CN.md",
@@ -69,8 +69,7 @@ const files = [
 ];
 const hashes = {};
 for (const file of files) {
-  // The license lives once, at the repository root.
-  const source = file === "LICENSE" ? path.join(root, "../../LICENSE") : path.join(root, file);
+  const source = path.join(root, file);
   const target = path.join(directory, file);
   await mkdir(path.dirname(target), { recursive: true });
   await cp(source, target);

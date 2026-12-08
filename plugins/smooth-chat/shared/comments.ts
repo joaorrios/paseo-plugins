@@ -3,13 +3,7 @@ import { z } from "zod";
 import { translate } from "./i18n";
 
 export const PLUGIN_ID = "smooth-chat";
-/**
- * IDs this plugin had before. Smooth Chat was Chat Plus (`session-comments`) until Smooth Chat 1.0.0: drafts,
- * sent messages and stored data made then still carry the old ID, and stay this plugin's.
- */
-export const LEGACY_PLUGIN_IDS: readonly string[] = ["session-comments"];
-export const isOwnPluginId = (id: unknown): boolean =>
-  id === PLUGIN_ID || (typeof id === "string" && LEGACY_PLUGIN_IDS.includes(id));
+export const isOwnPluginId = (id: unknown): boolean => id === PLUGIN_ID;
 export const CommentSchema = z.object({
   id: z.string().min(1),
   source: z.object({ serverId: z.string(), agentId: z.string(), messageId: z.string() }),
@@ -192,7 +186,6 @@ export const attachmentSearchRpc = defineRpc({
 
 export interface CommentAttachment {
   kind: "plugin_resource";
-  /** `PLUGIN_ID`, or a legacy ID in a draft saved before Smooth Chat 1.0.0. */
   pluginId: string;
   sourceId: "comments";
   sourceTitle: string;
@@ -214,18 +207,6 @@ export function isCommentAttachment(value: unknown): value is CommentAttachment 
     candidate?.kind === "plugin_resource" &&
     isOwnPluginId(candidate.pluginId) &&
     candidate.sourceId === "comments"
-  );
-}
-
-/** A comment pill saved under a legacy ID, which `withCurrentPluginId` moves to this one. */
-export function isLegacyCommentAttachment(value: unknown): boolean {
-  return isCommentAttachment(value) && value.pluginId !== PLUGIN_ID;
-}
-
-/** The same attachments, with every legacy comment pill moved to `PLUGIN_ID`; order kept. */
-export function withCurrentPluginId<T>(attachments: T[]): T[] {
-  return attachments.map((attachment) =>
-    isLegacyCommentAttachment(attachment) ? { ...attachment, pluginId: PLUGIN_ID } : attachment,
   );
 }
 

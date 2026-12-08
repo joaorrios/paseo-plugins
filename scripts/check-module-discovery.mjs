@@ -17,7 +17,12 @@ if (files.length === 0) {
 const entry = `
 export { findModuleIds as rootFind } from "./plugins/smooth-chat/client/module-discovery";
 export { findModuleIds as tabsFind } from "./plugins/host-tabs/client/module-discovery";
-export { MODULE_IDS, MODULE_SPECS, OPTIONAL_MODULE_SPECS } from "./plugins/smooth-chat/client/host-contracts";
+export {
+  INPUT_MARKED_SPEC,
+  MODULE_IDS,
+  MODULE_SPECS,
+  OPTIONAL_MODULE_SPECS,
+} from "./plugins/smooth-chat/client/host-contracts";
 export { RELEASES } from "./plugins/smooth-chat/client/compatibility";
 export { RELEASES as TAB_RELEASES } from "./plugins/host-tabs/client/compatibility.web";
 `;
@@ -45,7 +50,9 @@ for (const file of files) {
   const bytes = await readFile(file);
   const hash = createHash("sha256").update(bytes).digest("hex");
   const source = bytes.toString("utf8");
-  const required = lib.rootFind(source, lib.MODULE_SPECS);
+  const required =
+    lib.rootFind(source, lib.MODULE_SPECS) ??
+    lib.rootFind(source, { ...lib.MODULE_SPECS, input: lib.INPUT_MARKED_SPEC });
   const found = required && { ...required };
   for (const [key, spec] of Object.entries(lib.OPTIONAL_MODULE_SPECS))
     if (found) Object.assign(found, lib.rootFind(source, { [key]: spec }));

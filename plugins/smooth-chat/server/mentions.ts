@@ -19,6 +19,7 @@ import {
   type TextPreview,
 } from "../shared/mentions";
 import { imageDimensions, imageThumbnail } from "./library";
+import { inside } from "./workspace-paths";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
@@ -145,10 +146,6 @@ async function readFolder(paseo: PaseoApi, folder: string): Promise<Workspace | 
   // A workspace made a moment ago is not in the cached list yet.
   if (!has(await knownFolders(paseo, false)) && !has(await knownFolders(paseo, true))) return null;
   return describe(real);
-}
-
-function inside(folder: string, file: string): boolean {
-  return file === folder || file.startsWith(folder.endsWith(path.sep) ? folder : folder + path.sep);
 }
 
 /** The file a mention names inside the workspace, or null. */
@@ -310,7 +307,7 @@ async function githubApi(resource: string): Promise<Json | null> {
   }
   try {
     const response = await fetch(`https://api.github.com/${resource}`, {
-      headers: { Accept: "application/vnd.github+json", "User-Agent": "paseo-chat-plus" },
+      headers: { Accept: "application/vnd.github+json", "User-Agent": "paseo-smooth-chat" },
       signal: AbortSignal.timeout(COMMAND_TIMEOUT),
     });
     return response.ok ? ((await response.json()) as Json) : null;

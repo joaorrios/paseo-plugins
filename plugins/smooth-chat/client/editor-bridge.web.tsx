@@ -37,6 +37,8 @@ export interface BridgeRegistry {
     root: HTMLElement | null;
   }>;
   onInstancesChanged(): void;
+  /** A hook: reserves the editor's keys on Paseo 0.20.0's keybinding registry. */
+  useHostKeybindings?(): void;
 }
 interface ActivationSnapshot {
   text: string;
@@ -90,6 +92,7 @@ export function createEditorBridge(
   const PlainInput = forwardRef(original);
   return forwardRef<NativeInput, BridgeProps>(function EditorBridge(allProps, forwardedRef) {
     const { activationSnapshot, ...props } = allProps;
+    registry.useHostKeybindings?.();
     const inherited = useContext(ComposerContext);
     const [owner, setOwner] = useState<ComposerContextValue | null>(null);
     const context = inherited ?? owner;

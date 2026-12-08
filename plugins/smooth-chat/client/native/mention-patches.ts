@@ -93,6 +93,13 @@ const MIDS_0182: MentionModuleIds = {
   blockStack: 4943,
   unistyles: 599,
 };
+const MIDS_0200: MentionModuleIds = {
+  fileLinks: 4984,
+  markdownSource: 5260,
+  commandHints: 5226,
+  blockStack: 5224,
+  unistyles: 672,
+};
 const MIDS_0190: MentionModuleIds = {
   fileLinks: 4868,
   markdownSource: 5194,
@@ -119,6 +126,10 @@ export const ANDROID_MENTION_MODULES: Record<string, MentionModuleIds> = {
   "98:5142682": MIDS_0182,
   // 0.19.0 and 0.19.1 share one key (docs/qa-evidence/paseo-0.19.1/android-apk-keys.txt).
   "98:5290583": MIDS_0190,
+  // 0.19.2 and 0.19.3 keep the 0.19.1 IDs; 0.20.0 moves them all (docs/qa-evidence/paseo-0.20.0/android-apk-keys.txt).
+  "98:5293268": MIDS_0190,
+  "98:5293303": MIDS_0190,
+  "98:4437183": MIDS_0200,
 };
 
 /** A link as Paseo's renderer hands it to its file link actions. */

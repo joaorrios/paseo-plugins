@@ -59,6 +59,7 @@ const COPY: Record<FeatureId, { title: MessageKey; hint: MessageKey }> = {
   mentions: { title: "featureMentionsTitle", hint: "featureMentionsHint" },
   suggestions: { title: "featureSuggestionsTitle", hint: "featureSuggestionsHint" },
   context: { title: "featureContextTitle", hint: "featureContextHint" },
+  "run-terminal": { title: "featureRunTerminalTitle", hint: "featureRunTerminalHint" },
 };
 
 /** Features that run on the phone; the editor and the iframe picker need the desktop's DOM. */

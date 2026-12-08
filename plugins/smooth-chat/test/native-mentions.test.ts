@@ -110,8 +110,22 @@ test("finds the 0.16, 0.17.3, 0.17.5 and 0.18.0 modules by shape and refuses a c
     mentionModules("98:5290583", (id) => byId0182[id]),
     null,
   );
-  // An unknown build tries the newest IDs (0.19.x), checked the same way.
-  assert.ok(mentionModules("98:1", (id) => byId0190[id]));
+  // 0.19.2 and 0.19.3 keep them; 0.20.0 moves every one again
+  // (docs/qa-evidence/paseo-0.20.0/android-apk-keys.txt).
+  assert.equal(mentionModules("98:5293303", (id) => byId0190[id])?.blockStack, modules.blockStack);
+  const byId0200: Record<number, Record<string, unknown> | undefined> = {
+    4984: modules.fileLinks,
+    5260: modules.markdownSource,
+    5226: modules.commandHints,
+    5224: modules.blockStack,
+  };
+  assert.equal(mentionModules("98:4437183", (id) => byId0200[id])?.blockStack, modules.blockStack);
+  assert.equal(
+    mentionModules("98:4437183", (id) => byId0190[id]),
+    null,
+  );
+  // An unknown build tries the newest IDs (0.20.0), checked the same way.
+  assert.ok(mentionModules("98:1", (id) => byId0200[id]));
   assert.equal(
     mentionModules("98:1", (id) => byId[id]),
     null,

@@ -299,6 +299,11 @@ const NODES = {
     ["path", { d: "M12 5v14" }],
     ["path", { d: "m19 12-7 7-7-7" }],
   ],
+  "square-terminal": [
+    ["path", { d: "m7 11 2-2-2-2" }],
+    ["path", { d: "M11 13h4" }],
+    ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", ry: "2" }],
+  ],
 } as const;
 
 export type IconName = keyof typeof NODES;

@@ -37,6 +37,10 @@ export const ANDROID_FORM_MODULES: Record<string, number> = {
   "98:5142682": 6998,
   // 0.19.0 and 0.19.1 share one key (docs/qa-evidence/paseo-0.19.1/android-apk-keys.txt).
   "98:5290583": 7061,
+  // 0.19.2 and 0.19.3 keep the 0.19.1 ID; 0.20.0 moves it (docs/qa-evidence/paseo-0.20.0/android-apk-keys.txt).
+  "98:5293268": 7061,
+  "98:5293303": 7061,
+  "98:4437183": 7142,
 };
 
 const CALL_FRAME = /at runPluginClientBundle \(address at [^)]*:1:(\d+)\)/;

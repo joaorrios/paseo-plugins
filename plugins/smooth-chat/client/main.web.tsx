@@ -185,6 +185,14 @@ export default function contribute(
       release();
     };
   };
+  // Run in terminal: a button under the shell fences of finished replies.
+  const startRunTerminal = (identified: Release) => {
+    const stopRun = acquire(identified).connectRunInTerminal();
+    return () => {
+      stopRun();
+      release();
+    };
+  };
   // Claude Code's next-prompt suggestions: this host starts Claude through the tap while on.
   const startSuggestions = (identified: Release) => {
     const active = acquire(identified);
@@ -224,11 +232,15 @@ export default function contribute(
       const stopLibrary = features.mount("library", () => startLibrary(identified.release));
       const stopMentions = features.mount("mentions", () => startMentions(identified.release));
       const stopContext = features.mount("context", () => startContext(identified.release));
+      const stopRunTerminal = features.mount("run-terminal", () =>
+        startRunTerminal(identified.release),
+      );
       const stopSuggestions = features.mount("suggestions", () =>
         startSuggestions(identified.release),
       );
       stopFeatures = () => {
         stopSuggestions();
+        stopRunTerminal();
         stopContext();
         stopMentions();
         stopLibrary();

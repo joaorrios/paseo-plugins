@@ -256,3 +256,10 @@ test("a GitHub file link reads neither the local clone nor the network", async (
     await rm(folder, { recursive: true, force: true });
   }
 });
+
+test("a GitHub link whose owner or repository is a dot segment is not a mention", () => {
+  assert.equal(parseGitHubUrl("https://github.com/../user/pull/1"), null);
+  assert.equal(parseGitHubUrl("https://github.com/./x"), null);
+  assert.equal(parseGitHubUrl("https://github.com/acme/.."), null);
+  assert.equal(parseGitHubUrl("https://github.com/acme/.github")?.repo, ".github");
+});

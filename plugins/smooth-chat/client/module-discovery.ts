@@ -27,9 +27,10 @@ function exportsName(body: string, name: string): boolean {
   );
 }
 
+// Paseo 0.20.0 builds with inline requires: `return r(d[4]).Name` instead of `return t.Name`.
 function reexportsName(body: string, name: string): boolean {
   return new RegExp(
-    `"${escape(name)}",\\{enumerable:!0,get:function\\(\\)\\{return \\w+\\.${escape(name)}\\}`,
+    `"${escape(name)}",\\{enumerable:!0,get:function\\(\\)\\{return (?:\\w+|r\\(_?d\\[\\d+\\]\\))\\.${escape(name)}\\}`,
   ).test(body);
 }
 

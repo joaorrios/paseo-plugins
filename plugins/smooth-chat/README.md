@@ -46,9 +46,13 @@
 
   ![A file picked from the @ list as a block](media/feature-blocks-file.png)
 
-- **Prompt suggestions:** after a turn, Claude Code suggests your next message; press Tab in the empty composer to use it.
+- **Prompt suggestions:** turns on Claude Code's own prompt suggestions, the same feature the Claude Code CLI shows in the terminal. After a turn, Claude Code suggests your next message; press Tab in the empty composer to use it.
 
   ![A prompt suggestion](media/feature-suggestions.png)
+
+## Running commands
+
+- **Run in terminal:** a button under each `bash`, `sh`, `shell` or `zsh` code block of a finished agent reply. A click opens a terminal beside the chat and runs that block in the chat's workspace. It has its own switch.
 
 ## Creating a workspace
 
@@ -70,21 +74,23 @@ Install once on a host and every app connected to it gets Smooth Chat: desktop, 
 paseo plugin install git:joaorrios/paseo-plugins:plugins/smooth-chat
 ```
 
-Then reload the window. The host needs Git, Node.js 22.13 or later and npm. Update with `paseo plugin update smooth-chat --yes`.
+Then reload the window. The host needs Git, Node.js 22.13 or later and npm. Update with `paseo plugin update smooth-chat --yes`. Some features turn off on Paseo builds the plugin does not recognize yet.
 
 As an alternative, the [releases page](https://github.com/joaorrios/paseo-plugins/releases) has a ZIP for macOS: extract it and open `Instalar.command` with Paseo running. A ZIP install does not update by itself, so the Git install above is the one to use.
 
 ## Data and limits
 
 - **Stored on the host:** comments in the plugin's settings on the chat's host; records of sent comments are removed after 30 days, while their text stays in the message. Context answers, up to 200 per chat, in the plugin's data folder.
-- **Context:** Claude Haiku 5.5 by default (about US$ 0.004 a use); Claude Sonnet 5.5 or the chat's own model in settings.
+- **Context:** Claude Haiku 5.5 by default (about US$ 0.004 a use); Claude Sonnet 5.5 or the chat's own model in settings. When you ask for Context, the excerpt and the chat's history around it (up to about 70,000 characters) go to that model's provider: Anthropic by default, or the chat's provider with the chat's own model.
+- **Files:** the Library previews a file only where Paseo itself would open it for the chat: its workspace, Paseo's worktrees and the folders of pasted images and attachments. Images outside those folders show by name, without a preview.
 - **GitHub previews:** use the host's signed-in `gh`, or GitHub's public API without it.
-- **Prompt suggestions:** Claude Code only, on macOS and Linux hosts. Turning it on points the host's Claude command at a small launcher that adds `--prompt-suggestions`; turning it off gives the previous command back.
-- **Android:** no Markdown composer, Context or iframe annotation.
+- **Prompt suggestions:** Claude Code only, on macOS and Linux hosts. Turning it on points the host's Claude command at a small launcher named `claude` that adds `--prompt-suggestions`, so Paseo still shows Claude's usage. Turning it off, or disabling or removing the plugin, gives the previous command back; to undo it by hand, remove `agents.providers.claude.command` from the host's Paseo `config.json`.
+- **Run in terminal:** runs a block only when you click, on the chat's host, as your user there; macOS and Linux hosts, Paseo 0.16 or later.
+- **Android:** no Markdown composer, Context, iframe annotation or Run in terminal.
 - **iPhone:** not tested yet.
 
 Full details: [OVERVIEW.md](OVERVIEW.md) ([Português](OVERVIEW.pt-BR.md), [简体中文](OVERVIEW.zh-CN.md)).
 
 ## License
 
-MIT. Parts adapted from Paseo stay under Apache-2.0; both texts are in [LICENSE](../../LICENSE).
+MIT. Parts adapted from Paseo stay under Apache-2.0; both texts are in [LICENSE](LICENSE).

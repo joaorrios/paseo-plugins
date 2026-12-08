@@ -126,6 +126,16 @@ const IDS_0182: AppModuleIds = {
   buttons: 4627,
   attachments: 5171,
 };
+const IDS_0200: AppModuleIds = {
+  draftStore: 4633,
+  layoutStore: 910,
+  focusedChat: 6701,
+  navigation: 2612,
+  submit: 5850,
+  actions: 5816,
+  buttons: 5571,
+  attachments: 5670,
+};
 const IDS_0190: AppModuleIds = {
   draftStore: 4618,
   layoutStore: 4486,
@@ -136,6 +146,17 @@ const IDS_0190: AppModuleIds = {
   buttons: 4699,
   attachments: 6138,
 };
+// Builds from Paseo 0.20.0 (#12088) on give plugin popovers a raw canvas: no padding and no
+// scroll of their own. Add each new key here; a key missing from the table is newer, so raw.
+const RAW_POPOVER_KEYS = new Set(["98:4437183"]);
+
+/** Whether the build's plugin popovers leave padding and scrolling to the plugin. */
+export function rawPopoverCanvas(buildKey: string | null): boolean {
+  return (
+    !buildKey || !Object.hasOwn(ANDROID_APP_MODULES, buildKey) || RAW_POPOVER_KEYS.has(buildKey)
+  );
+}
+
 export const ANDROID_APP_MODULES: Record<string, AppModuleIds> = {
   "98:4863180": IDS_0153,
   "98:4863176": IDS_0153,
@@ -158,6 +179,10 @@ export const ANDROID_APP_MODULES: Record<string, AppModuleIds> = {
   "98:5142682": IDS_0182,
   // 0.19.0 and 0.19.1 share one key and the same IDs (docs/qa-evidence/paseo-0.19.1/android-apk-keys.txt).
   "98:5290583": IDS_0190,
+  // 0.19.2 and 0.19.3 keep the 0.19.1 IDs; 0.20.0 moves them all (docs/qa-evidence/paseo-0.20.0/android-apk-keys.txt).
+  "98:5293268": IDS_0190,
+  "98:5293303": IDS_0190,
+  "98:4437183": IDS_0200,
 };
 
 export interface AppModuleIds {

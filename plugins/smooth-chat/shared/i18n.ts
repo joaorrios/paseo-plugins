@@ -216,7 +216,15 @@ export const en = {
   libraryAttach: "Attach to message",
   libraryAttached: "Attached to the message",
   libraryView: "View",
-  featureDesktopOnly: "Markdown in the composer and Annotate in iframes work in the desktop app.",
+  featureRunTerminalTitle: "Run in terminal",
+  featureRunTerminalHint:
+    "A Run in terminal button under bash, sh, shell and zsh code blocks in finished replies: it opens a terminal beside the chat, in its workspace, and runs the block",
+  runInTerminal: "Run in terminal",
+  runInTerminalOpening: "Opening terminal…",
+  runInTerminalFailed: "Couldn't open the terminal",
+  runInTerminalNoWorkspace: "This chat has no workspace to open a terminal in",
+  featureDesktopOnly:
+    "Markdown in the composer, Annotate in iframes and Run in terminal work in the desktop app.",
   featureUnknownApp:
     "Smooth Chat doesn't recognize this app version yet. Comments and attaching from the Library will come back with a Smooth Chat update.",
 } as const;
@@ -435,7 +443,15 @@ export const ptBR: Record<MessageKey, string> = {
   libraryAttach: "Anexar à mensagem",
   libraryAttached: "Anexado à mensagem",
   libraryView: "Ver",
-  featureDesktopOnly: "Markdown no composer e Anotar em iframes funcionam no app de computador.",
+  featureRunTerminalTitle: "Rodar no terminal",
+  featureRunTerminalHint:
+    "Um botão Rodar no terminal sob os blocos de código bash, sh, shell e zsh das respostas prontas: abre um terminal ao lado do chat, no workspace dele, e roda o bloco",
+  runInTerminal: "Rodar no terminal",
+  runInTerminalOpening: "Abrindo terminal…",
+  runInTerminalFailed: "Não foi possível abrir o terminal",
+  runInTerminalNoWorkspace: "Este chat não tem workspace para abrir um terminal",
+  featureDesktopOnly:
+    "Markdown no composer, Anotar em iframes e Rodar no terminal funcionam no app de computador.",
   featureUnknownApp:
     "O Smooth Chat ainda não reconhece esta versão do app. Comentar e anexar pela Biblioteca voltam com uma atualização do Smooth Chat.",
 };
@@ -644,7 +660,14 @@ export const zhCN: Record<MessageKey, string> = {
   libraryAttach: "附加到消息",
   libraryAttached: "已附加到消息",
   libraryView: "查看",
-  featureDesktopOnly: "输入框中的 Markdown 和在 iframe 中标注仅在桌面应用中可用。",
+  featureRunTerminalTitle: "在终端中运行",
+  featureRunTerminalHint:
+    "在已完成回复中的 bash、sh、shell 和 zsh 代码块下方显示“在终端中运行”按钮：在聊天旁边、该聊天的 workspace 中打开终端并运行该代码块",
+  runInTerminal: "在终端中运行",
+  runInTerminalOpening: "正在打开终端…",
+  runInTerminalFailed: "无法打开终端",
+  runInTerminalNoWorkspace: "此聊天没有可以打开终端的 workspace",
+  featureDesktopOnly: "输入框中的 Markdown、在 iframe 中标注和在终端中运行仅在桌面应用中可用。",
   featureUnknownApp:
     "Smooth Chat 尚无法识别此应用版本。Smooth Chat 更新后，评论和从资料库附加内容的功能将恢复。",
 };

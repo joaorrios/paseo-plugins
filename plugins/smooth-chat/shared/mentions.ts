@@ -76,7 +76,8 @@ export function parseGitHubUrl(raw: string): GitHubMention | null {
   const match = GITHUB.exec(withoutHash!.split("?")[0]!);
   if (!match) return null;
   const [, owner, repo, rest = ""] = match;
-  if (!owner || !repo) return null;
+  // Only `.` and `-`, as GitHub allows, but never a path segment of dots: `gh api` would resolve it.
+  if (!owner || !repo || /^\.+$/.test(owner) || /^\.+$/.test(repo)) return null;
   const base = { type: "github" as const, url, owner, repo };
   const parts = rest.split("/").filter(Boolean).map(decode);
   const [section, first, ...more] = parts;

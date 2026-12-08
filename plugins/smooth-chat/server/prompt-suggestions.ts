@@ -4,21 +4,22 @@
 // in the daemon config) at a small tap in this plugin's data folder. The tap starts the real
 // Claude with the flag and leaves the latest suggestion of each agent in `agents/<id>.json`,
 // which `suggestions.wait` serves. Turning them off gives the provider its command back.
-import { existsSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { chmod, mkdir, readdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import type { Suggestion, SuggestionStatus } from "../shared/prompt-suggestions";
 import {
+  ACTIVE_FILE,
   AGENTS_DIR,
   LAUNCHER_FILE,
+  LEGACY_LAUNCHER_FILE,
   TAP_CONFIG_FILE,
   TAP_FILE,
   TAP_SOURCE,
   launcherSource,
 } from "./claude-tap";
-import { LEGACY_PLUGIN_IDS } from "../shared/comments";
-import { pluginDataDir } from "./legacy";
+import { pluginDataDir } from "./data-dir";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
@@ -34,6 +35,15 @@ interface ProviderOverride {
 }
 
 const POLL_MS = 300;
+
+// One change of the Claude command at a time: the user's switch, the sync on start and the
+// release on stop all read the config and then write it.
+let queue: Promise<unknown> = Promise.resolve();
+function serial<T>(work: () => Promise<T>): Promise<T> {
+  const pending = queue.then(work);
+  queue = pending.catch(() => undefined);
+  return pending;
+}
 const STALE_MS = 7 * 24 * 60 * 60 * 1000;
 const AGENT_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -41,12 +51,12 @@ export function suggestionsDir(): string {
   return pluginDataDir("prompt-suggestions");
 }
 
-/** Launchers an earlier plugin ID installed; the Claude command may still point at one. */
+/**
+ * The launcher Smooth Chat 1.1.1 and earlier installed; the Claude command may still point at it.
+ * Turning suggestions on moves the command to the current launcher, and off restores it.
+ */
 function legacyLaunchers(dir: string): string[] {
-  if (path.resolve(dir) !== path.resolve(suggestionsDir())) return [];
-  return LEGACY_PLUGIN_IDS.map((id) =>
-    path.join(pluginDataDir("prompt-suggestions", id), LAUNCHER_FILE),
-  );
+  return [path.join(dir, LEGACY_LAUNCHER_FILE)];
 }
 
 async function writeIfChanged(file: string, content: string): Promise<void> {
@@ -57,18 +67,29 @@ async function writeIfChanged(file: string, content: string): Promise<void> {
   await rename(temporary, file);
 }
 
-/** Writes the tap and its launcher; the launcher runs the tap with this plugin's own Node. */
-export async function writeTap(dir = suggestionsDir()): Promise<string> {
+/**
+ * Writes the tap and its launchers; a launcher runs the tap with this plugin's own Node. The old
+ * `claude-tap.sh` stays beside the current `bin/claude`, so a Claude command not yet moved still
+ * starts Claude.
+ */
+export async function writeTap(dir = suggestionsDir(), next?: string[] | null): Promise<string> {
   await mkdir(path.join(dir, AGENTS_DIR), { recursive: true });
   const tap = path.join(dir, TAP_FILE);
-  const launcher = path.join(dir, LAUNCHER_FILE);
   await writeIfChanged(tap, TAP_SOURCE);
-  await writeIfChanged(
-    launcher,
-    launcherSource(process.execPath, Boolean(process.versions.electron), tap),
+  const fallback = next === undefined ? (await readTapConfig(dir)).next : next;
+  const source = launcherSource(
+    process.execPath,
+    Boolean(process.versions.electron),
+    tap,
+    fallback,
   );
-  await chmod(launcher, 0o755);
-  return launcher;
+  for (const file of [LEGACY_LAUNCHER_FILE, LAUNCHER_FILE]) {
+    const launcher = path.join(dir, file);
+    await mkdir(path.dirname(launcher), { recursive: true });
+    await writeIfChanged(launcher, source);
+    await chmod(launcher, 0o755);
+  }
+  return path.join(dir, LAUNCHER_FILE);
 }
 
 async function readTapConfig(dir: string): Promise<TapConfig> {
@@ -116,7 +137,7 @@ async function dropCommand(paseo: PaseoApi, override: ProviderOverride): Promise
   await paseo.config.patch({ providers: { claude: rest } } as never);
 }
 
-export async function configureSuggestions(
+async function configureNow(
   paseo: PaseoApi,
   enabled: boolean,
   dir = suggestionsDir(),
@@ -130,9 +151,11 @@ export async function configureSuggestions(
     const ours =
       current || (command?.length === 1 && legacyLaunchers(dir).includes(command[0] as string));
     if (enabled) {
-      await writeTap(dir);
       // Keep a command the user set, so the tap runs it instead of `claude`.
-      await writeTapConfig(dir, { enabled: true, next: ours ? tap.next : command });
+      const next = ours ? tap.next : command;
+      await writeTap(dir, next);
+      await writeTapConfig(dir, { enabled: true, next });
+      markRunning(dir);
       if (!current)
         await paseo.config.patch({ providers: { claude: { command: [launcher] } } } as never);
       return { enabled: true, installed: true, error: null };
@@ -186,10 +209,66 @@ export async function waitForSuggestion(
   }
 }
 
+/**
+ * Gives the Claude provider its own command back when it points at the launcher, and leaves the
+ * user's choice (on or off) as it is. For a plugin that stops: disabled, removed, reloaded or the
+ * daemon closing. True when the command was changed.
+ */
+async function releaseNow(paseo: PaseoApi, dir: string): Promise<boolean> {
+  const tap = await readTapConfig(dir);
+  const override = await claudeOverride(paseo);
+  const command = commandOf(override);
+  const launcher = path.join(dir, LAUNCHER_FILE);
+  const ours =
+    command?.length === 1 &&
+    (command[0] === launcher || legacyLaunchers(dir).includes(command[0] as string));
+  if (!ours) return false;
+  if (tap.next) await paseo.config.patch({ providers: { claude: { command: tap.next } } } as never);
+  else await dropCommand(paseo, override);
+  return true;
+}
+
+/**
+ * Makes the Claude command match the user's choice once the plugin can reach Paseo: on points it
+ * at the launcher (again, after `releaseCommand`), off gives the provider its own back.
+ */
+export function syncSuggestions(paseo: PaseoApi, dir = suggestionsDir()): Promise<void> {
+  return serial(async () => {
+    if (!existsSync(path.join(dir, TAP_CONFIG_FILE))) return;
+    const { enabled } = await readTapConfig(dir);
+    if (enabled) await configureNow(paseo, true, dir);
+    else await releaseNow(paseo, dir);
+  });
+}
+
+/** Turns prompt suggestions on or off, pointing the Claude command at the launcher or back. */
+export function configureSuggestions(
+  paseo: PaseoApi,
+  enabled: boolean,
+  dir = suggestionsDir(),
+): Promise<SuggestionStatus> {
+  return serial(() => configureNow(paseo, enabled, dir));
+}
+
+export function releaseCommand(paseo: PaseoApi, dir = suggestionsDir()): Promise<boolean> {
+  return serial(() => releaseNow(paseo, dir));
+}
+
+/** `active.json` while this plugin process runs; the tap captures nothing without it. */
+export function markRunning(dir = suggestionsDir(), pid = process.pid): void {
+  if (!existsSync(path.join(dir, TAP_CONFIG_FILE))) return;
+  writeFileSync(path.join(dir, ACTIVE_FILE), JSON.stringify({ pid }));
+}
+
+export function markStopped(dir = suggestionsDir()): void {
+  rmSync(path.join(dir, ACTIVE_FILE), { force: true });
+}
+
 /** Refreshes the tap after a plugin update and drops suggestions of agents long idle. */
 export async function startSuggestions(dir = suggestionsDir()): Promise<void> {
   if (!existsSync(path.join(dir, TAP_CONFIG_FILE))) return;
   await writeTap(dir);
+  markRunning(dir);
   const agents = path.join(dir, AGENTS_DIR);
   for (const name of await readdir(agents).catch(() => [] as string[])) {
     const file = path.join(agents, name);

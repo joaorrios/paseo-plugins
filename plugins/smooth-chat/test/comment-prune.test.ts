@@ -99,29 +99,49 @@ function settingsAt(file: string): PluginSettings<typeof comments.schema> {
   };
 }
 
-test("the host prunes its store file, dating messages from Paseo's agent records", async () => {
+test("the host prunes its store file, dating messages from Paseo's agent list", async () => {
   const home = await mkdtemp(path.join(tmpdir(), "psc-prune-"));
   try {
     const file = path.join(home, "plugin-settings", PLUGIN_ID, "comments.json");
     await mkdir(path.dirname(file), { recursive: true });
-    await mkdir(path.join(home, "agents", "project"), { recursive: true });
-    await writeFile(
-      path.join(home, "agents", "project", "old-agent.json"),
-      JSON.stringify({
-        id: "old-agent",
-        lastUserMessageAt: new Date(NOW - 45 * DAY).toISOString(),
-        updatedAt: new Date(NOW - 1 * DAY).toISOString(),
-      }),
-    );
-    await writeFile(path.join(home, "agents", "project", "broken.json"), "{");
+    const pages = [
+      {
+        entries: [
+          {
+            agent: {
+              id: "old-agent",
+              lastUserMessageAt: new Date(NOW - 45 * DAY).toISOString(),
+              updatedAt: new Date(NOW - 1 * DAY).toISOString(),
+            },
+          },
+        ],
+        pageInfo: { hasMore: true, nextCursor: "2" },
+      },
+      { entries: [{ agent: { id: "undated" } }], pageInfo: { hasMore: false, nextCursor: null } },
+    ];
+    const asked: unknown[] = [];
+    const paseo = {
+      agents: {
+        list: async (options: { page?: { cursor?: string } }) => {
+          asked.push(options);
+          return pages[options.page?.cursor ? 1 : 0];
+        },
+      },
+    } as never;
     const values: CommentValues = {
       records: { a: record("a", "old-agent"), draft: record("draft", "old-agent") },
       messages: { m: sent("m", ["a"], undefined, "old-agent") },
     };
     await writeFile(file, JSON.stringify({ version: 1, values }));
-    assert.deepEqual([...(await agentSendTimes(file)).entries()], [["old-agent", NOW - 45 * DAY]]);
+    const times = await agentSendTimes(paseo);
+    assert.deepEqual([...times.entries()], [["old-agent", NOW - 45 * DAY]]);
+    assert.equal(asked.length, 2, "every page of the list");
+    assert.deepEqual((asked[0] as { filter: unknown }).filter, {
+      includeArchived: true,
+      includeBackground: true,
+    });
     const store = createCommentStore(settingsAt(file), () => [file]);
-    const report = await store.prune(NOW);
+    const report = await store.prune(times, NOW);
     assert.equal(report.status, "pruned");
     assert.equal(report.messages, 1);
     assert.equal(report.records, 1);
@@ -129,7 +149,7 @@ test("the host prunes its store file, dating messages from Paseo's agent records
     const saved = JSON.parse(await readFile(file, "utf8"));
     assert.deepEqual(saved.values.messages, {});
     assert.deepEqual(Object.keys(saved.values.records), ["draft"]);
-    assert.equal((await store.prune(NOW)).status, "unchanged");
+    assert.equal((await store.prune(times, NOW)).status, "unchanged");
   } finally {
     await rm(home, { recursive: true, force: true });
   }

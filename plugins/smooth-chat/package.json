@@ -1,6 +1,6 @@
 {
   "name": "paseo-smooth-chat",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "private": true,
   "license": "MIT",
   "files": [
@@ -15,7 +15,6 @@
     "client/addon.d.cts",
     "client/sent-comments.tsx",
     "client/features.ts",
-    "client/legacy-storage.ts",
     "client/composers.ts",
     "client/settings.tsx",
     "client/picker-order.native.ts",
@@ -24,6 +23,7 @@
     "client/native",
     "server",
     "client/kit",
+    "LICENSE",
     "THIRD_PARTY_NOTICES.txt",
     "media/icon.png"
   ],

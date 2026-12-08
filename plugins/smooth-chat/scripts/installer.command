@@ -52,16 +52,7 @@ if [[ "$taskPluginAction" == reload ]]; then
 else
   taskPluginArgument="$taskPluginDestination"
 fi
-# Smooth Chat was Chat Plus (ID session-comments). Both must never run together, so the old one
-# is turned off first; its data stays, and the new plugin copies it on start.
-taskLegacyDisabled=0
-if PASEO_HOME="$taskPaseoHome" "$taskPaseoCli" plugin ls session-comments --json 2>/dev/null | grep -q '"enabled": *true'; then
-  PASEO_HOME="$taskPaseoHome" "$taskPaseoCli" plugin disable session-comments >/dev/null && taskLegacyDisabled=1
-fi
 if ! PASEO_HOME="$taskPaseoHome" "$taskPaseoCli" plugin "$taskPluginAction" "$taskPluginArgument"; then
-  if [[ "$taskLegacyDisabled" == 1 ]]; then
-    PASEO_HOME="$taskPaseoHome" "$taskPaseoCli" plugin enable session-comments >/dev/null || true
-  fi
   mv "$taskPluginDestination" "$taskPluginParent/.smooth-chat-failed-$$"
   if [[ -d "$taskPluginBackup" ]]; then
     mv "$taskPluginBackup" "$taskPluginDestination"
@@ -72,6 +63,3 @@ fi
 print 'Complemento instalado. O Paseo oficial continua recebendo suas atualizações normalmente.'
 print 'Se os plugins estiverem desligados, ative-os nas configurações de Plugins do Paseo.'
 print 'Se estiver atualizando o complemento, recarregue a janela do Paseo.'
-if [[ "$taskLegacyDisabled" == 1 ]]; then
-  print 'Chat Plus (session-comments) foi desligado; recarregue a janela do Paseo para o Smooth Chat assumir.'
-fi

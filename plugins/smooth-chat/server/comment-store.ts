@@ -4,10 +4,10 @@
 // SHA-256 equals the revision Paseo just read: on a Paseo that keeps the store elsewhere or in
 // another format, nothing matches and the client goes back to the settings RPCs.
 import { createHash, randomUUID } from "node:crypto";
-import { readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
-import type { PluginSettings } from "@getpaseo/plugin/server";
+import type { PluginHandlerContext, PluginSettings } from "@getpaseo/plugin/server";
 import { z } from "zod";
 import {
   agentComments,
@@ -51,44 +51,38 @@ export interface PruneReport {
   reason?: string;
 }
 
+type PaseoApi = PluginHandlerContext["paseo"];
+const AGENT_PAGES = 50;
+
 /**
- * The last time each agent got a user message, from Paseo's agent records
- * (`<PASEO_HOME>/agents/<project>/<agent>.json`), the home that also holds the comment store.
- * Any field there is at least as late as the last message sent, so a message dated by it is never
- * younger than it looks. An agent without a record gets no date.
+ * The last time each agent got a user message, from Paseo's agent list (archived and background
+ * agents too). Any of these fields is at least as late as the last message sent, so a message
+ * dated by it is never younger than it looks. An agent Paseo does not list gets no date.
  */
-export async function agentSendTimes(storeFile: string): Promise<Map<string, number>> {
-  const agents = path.join(path.dirname(storeFile), "..", "..", "agents");
+export async function agentSendTimes(paseo: PaseoApi): Promise<Map<string, number>> {
   const times = new Map<string, number>();
-  let projects: string[] = [];
-  try {
-    projects = await readdir(agents);
-  } catch {
-    return times;
-  }
-  for (const project of projects) {
-    let files: string[] = [];
-    try {
-      files = (await readdir(path.join(agents, project))).filter((name) => name.endsWith(".json"));
-    } catch {
-      continue;
+  let cursor: string | undefined;
+  for (let page = 0; page < AGENT_PAGES; page += 1) {
+    const result = await paseo.agents.list({
+      includeBackground: true,
+      filter: { includeArchived: true, includeBackground: true },
+      page: { limit: 200, ...(cursor ? { cursor } : {}) },
+    });
+    for (const entry of result.entries as unknown[]) {
+      const agent = ((entry as { agent?: unknown }).agent ?? entry) as {
+        id?: unknown;
+        lastUserMessageAt?: unknown;
+        lastActivityAt?: unknown;
+        updatedAt?: unknown;
+      };
+      const at = [agent.lastUserMessageAt, agent.lastActivityAt, agent.updatedAt]
+        .map((value) => (typeof value === "string" ? Date.parse(value) : NaN))
+        .find((value) => Number.isFinite(value));
+      if (typeof agent.id === "string" && at !== undefined) times.set(agent.id, at);
     }
-    for (const name of files) {
-      try {
-        const agent = JSON.parse(await readFile(path.join(agents, project, name), "utf8")) as {
-          id?: unknown;
-          lastUserMessageAt?: unknown;
-          lastActivityAt?: unknown;
-          updatedAt?: unknown;
-        };
-        const at = [agent.lastUserMessageAt, agent.lastActivityAt, agent.updatedAt]
-          .map((value) => (typeof value === "string" ? Date.parse(value) : NaN))
-          .find((value) => Number.isFinite(value));
-        if (typeof agent.id === "string" && at !== undefined) times.set(agent.id, at);
-      } catch {
-        // A record being written or in another format: that agent's messages wait for a later run.
-      }
-    }
+    const info = result.pageInfo as { hasMore?: boolean; nextCursor?: string | null } | undefined;
+    cursor = info?.nextCursor ?? undefined;
+    if (!info?.hasMore || !cursor) break;
   }
   return times;
 }
@@ -160,13 +154,10 @@ export function createCommentStore(
     const result = await update(async (values) => applyCommentChanges(values, changes));
     return result.status === "unchanged" ? { status: "saved" } : result;
   };
-  const prune = async (now: number): Promise<PruneReport> => {
+  /** `times`: each agent's last message (`agentSendTimes`), read before the store is held. */
+  const prune = async (now: number, times: Map<string, number>): Promise<PruneReport> => {
     let report: PruneReport = { status: "unchanged", messages: 0, records: 0, dated: 0 };
     let storeFile: string | undefined;
-    // Read before the write starts, so a slow scan never holds the store between read and write.
-    let guess = located;
-    for (const file of candidates()) if (!guess && (await revisionAt(file))) guess = file;
-    const times = guess ? await agentSendTimes(guess) : new Map<string, number>();
     const result = await update(async (values, file) => {
       storeFile = file;
       const sizeBefore = (await stat(file)).size;
@@ -202,6 +193,6 @@ export function createCommentStore(
     // Behind the writes already asked for, so a read never misses one.
     read: (agentId: string) => serial(() => read(agentId)),
     /** Removes sent comments older than 30 days; unsent ones are never touched. */
-    prune: (now = Date.now()) => serial(() => prune(now)),
+    prune: (times: Map<string, number>, now = Date.now()) => serial(() => prune(now, times)),
   };
 }

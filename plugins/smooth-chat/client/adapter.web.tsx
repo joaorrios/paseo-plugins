@@ -8,8 +8,6 @@ import {
   commentAttachment,
   commentSource,
   isCommentAttachment,
-  isLegacyCommentAttachment,
-  withCurrentPluginId,
   renumberComments,
   type SessionComment,
 } from "../shared/comments";
@@ -22,7 +20,6 @@ import {
 } from "./composers";
 import { captureCommentCandidate, captureCommentRange } from "./selection.web";
 import { createEditorBridge, type BridgeRegistry } from "./editor-bridge.web";
-import { holdComposerRender } from "./legacy-addon";
 import type { Release } from "./compatibility";
 import {
   requireHostModules,
@@ -55,9 +52,11 @@ import {
   CONTEXT_SHORTCUT_LABEL,
   reserveCommentShortcut,
   reserveEditorOutdent,
+  reserveKeybindings,
   SIDE_CHAT_SHORTCUT_LABEL,
+  type KeybindingRegistry,
 } from "./keyboard.web";
-import { askSideChat, LegacySideChatDrafts, sideChatAvailable } from "./side-chat.web";
+import { askSideChat, sideChatAvailable } from "./side-chat.web";
 import { currentLocale, subscribeLocale, translate } from "../shared/i18n";
 import { settledSelection } from "./selection-events.web";
 import { commentMarkers } from "./comment-markers.web";
@@ -66,6 +65,8 @@ import { BACK_PILL_STYLES, hideBackPill, jumpToMessage } from "./message-jump.we
 import { installLinkBrowser } from "./link-browser.web";
 import { installMentionPreviews } from "./mentions.web";
 import { mentionPreviewRpc } from "../shared/mentions";
+import { installRunInTerminal } from "./run-terminal.web";
+import { terminalLaunch } from "../shared/run-terminal";
 
 function captureNativeInput(
   input: NativeInput | null | undefined,
@@ -159,6 +160,8 @@ export class RuntimeAdapter implements BridgeRegistry {
   /** Each connected host's client, for Paseo's composer API (0.16+). */
   private hostClients = new Map<string, PluginClientContext>();
   private restorations: (() => void)[] = [];
+  private keybindings: HostModules["keybindings"];
+  private reservedRegistries = new WeakSet<KeybindingRegistry>();
   private stopAttachments: (() => void) | null = null;
   private pillIdentity: unknown;
   private stopHistory: (() => void) | null = null;
@@ -171,7 +174,6 @@ export class RuntimeAdapter implements BridgeRegistry {
   private selectionButton: HTMLButtonElement | null = null;
   private installedPlugins: HostModules["installedPlugins"];
   private runSlashCommand: HostModules["runSlashCommand"];
-  private legacyDrafts = new LegacySideChatDrafts();
   private closePopup: ReturnType<typeof openCommentPopup> | null = null;
   private editingRecord: SessionComment | null = null;
   private style: HTMLStyleElement;
@@ -206,10 +208,15 @@ export class RuntimeAdapter implements BridgeRegistry {
     )
       throw new Error(translate("integrationChanged"));
     this.restorations.push(trackSubmissions(this.state, modules.client));
-    this.restorations.push(reserveEditorOutdent(modules.shortcuts));
-    this.restorations.push(
-      reserveCommentShortcut(modules.shortcuts, () => !!this.selectionButton?.isConnected),
-    );
+    if (modules.shortcuts) {
+      this.restorations.push(reserveEditorOutdent(modules.shortcuts));
+      this.restorations.push(
+        reserveCommentShortcut(modules.shortcuts, () => !!this.selectionButton?.isConnected),
+      );
+    }
+    // Paseo 0.20.0 keeps its keybinding registry in React context; each composer editor
+    // reaches it through `useHostKeybindings` below.
+    this.keybindings = modules.keybindings;
     this.style = document.createElement("style");
     this.style.textContent = STYLES + CONTEXT_STYLES + BACK_PILL_STYLES;
     document.head.append(this.style);
@@ -232,8 +239,6 @@ export class RuntimeAdapter implements BridgeRegistry {
     this.restorations.push(() => {
       if (modules.input.render === shell) modules.input.render = originalInput;
     });
-    // Restorations run in reverse: the hold goes first, then the line above puts Paseo's back.
-    this.restorations.push(holdComposerRender(modules.input, shell));
 
     const originalDraft = modules.draft.useAgentInputDraft;
     const observedDraft: typeof originalDraft = (input) => {
@@ -563,11 +568,18 @@ export class RuntimeAdapter implements BridgeRegistry {
   openBeside(
     serverId: string,
     workspaceId: string,
-    target: { link?: string; file?: string },
+    target: { link?: string; file?: string; terminal?: string },
   ): boolean {
     const modules = this.linkBrowser;
     if (!modules) return false;
     const workspaceKey = `${serverId}:${workspaceId}`;
+    if (target.terminal) {
+      modules.openWorkspaceTargetBeside({
+        workspaceKey,
+        target: { kind: "terminal", terminalId: target.terminal },
+      });
+      return true;
+    }
     if (target.link) {
       const { browserId } = modules.createWorkspaceBrowser({ initialUrl: target.link });
       modules.openWorkspaceTargetBeside({ workspaceKey, target: { kind: "browser", browserId } });
@@ -589,6 +601,58 @@ export class RuntimeAdapter implements BridgeRegistry {
       if (context) return { serverId: context.serverId, agentId: context.agentId };
     }
     return null;
+  }
+
+  private runLeases = 0;
+  private stopRun: (() => void) | null = null;
+
+  /**
+   * Run in terminal: a button under the shell fences of finished replies, on chats whose host
+   * can open terminals (Paseo 0.16's `paseo.terminals`). Needs `connect`; returns the stop.
+   */
+  connectRunInTerminal(): () => void {
+    this.runLeases += 1;
+    this.stopRun ??= installRunInTerminal({
+      chatAt: (node) => {
+        const chat = this.chatAt(node);
+        const client = chat && this.hostClients.get(chat.serverId);
+        return client && canOpenTerminals(client) ? chat : null;
+      },
+      run: (chat, script, shell) => this.runInTerminal(chat, script, shell),
+    });
+    let stopped = false;
+    return () => {
+      if (stopped) return;
+      stopped = true;
+      this.runLeases -= 1;
+      if (this.runLeases > 0) return;
+      this.stopRun?.();
+      this.stopRun = null;
+    };
+  }
+
+  /** Opens a terminal in the chat's workspace on the chat's host, beside the chat, running the block. */
+  private async runInTerminal(
+    chat: { serverId: string; agentId: string },
+    script: string,
+    shell: string,
+  ): Promise<void> {
+    const client = this.hostClients.get(chat.serverId);
+    if (!client || !canOpenTerminals(client)) throw new Error(translate("conversationChanged"));
+    const composer = this.chatComposers().find(
+      ({ context }) => context.serverId === chat.serverId && context.agentId === chat.agentId,
+    );
+    let workspaceId = composer?.context.workspaceId ?? null;
+    if (!workspaceId) {
+      const agent = client.paseo.agents.ref(chat.agentId);
+      await agent.refresh();
+      workspaceId = agent.workspaceId;
+    }
+    if (!workspaceId) throw new Error(translate("runInTerminalNoWorkspace"));
+    const launch = terminalLaunch(script, shell);
+    const terminal = await client.paseo.terminals.create({ workspaceId, ...launch });
+    // Where Paseo's opener is unknown, Paseo itself shows the new terminal among the tabs.
+    this.openBeside(chat.serverId, workspaceId, { terminal: terminal.id });
   }
 
   private mentionLeases = 0;
@@ -742,6 +806,26 @@ export class RuntimeAdapter implements BridgeRegistry {
     this.closePopup?.();
     this.closePopup = null;
   }
+
+  /**
+   * A hook every composer editor calls. On Paseo 0.20.0 it finds the app's keybinding
+   * registry in React context and reserves Shift+Tab and Cmd+L on it once.
+   */
+  useHostKeybindings = (): void => {
+    let registry: KeybindingRegistry | null = null;
+    try {
+      registry = this.keybindings?.useKeybindingRegistry() ?? null;
+    } catch {
+      // Outside Paseo's keybinding provider: the hook throws after reading the context.
+    }
+    React.useEffect(() => {
+      if (!registry || this.reservedRegistries.has(registry)) return;
+      this.reservedRegistries.add(registry);
+      this.restorations.push(
+        reserveKeybindings(registry, () => !!this.selectionButton?.isConnected),
+      );
+    }, [registry]);
+  };
 
   onInstancesChanged = () => {
     if (this.leases.size || this.inputs.size) return;
@@ -1326,14 +1410,9 @@ export class RuntimeAdapter implements BridgeRegistry {
       for (const entry of this.inputs) {
         const context = composerForNode(entry.root);
         if (!context) continue;
-        if (this.legacyDrafts.pending()) this.legacyDrafts.check(context, entry.current);
-        // Pills saved by Chat Plus (ID session-comments) move to this plugin's ID in place,
-        // through the composer's own setter, so the draft keeps its text and order.
-        if (context.attachments.some(isLegacyCommentAttachment))
-          context.onChangeAttachments((items) => withCurrentPluginId(items));
         // Comment pills take their label from the attachment, saved in the language it was
         // attached in; relabel them in the current one.
-        else if (context.attachments.some(isStaleLabel)) this.relabelComments(context);
+        if (context.attachments.some(isStaleLabel)) this.relabelComments(context);
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -1370,6 +1449,12 @@ export class RuntimeAdapter implements BridgeRegistry {
 }
 
 const runtimeGlobal = globalThis as typeof globalThis & { smoothChatRuntime?: RuntimeAdapter };
+/** Paseo 0.16+ gives plugins `paseo.terminals`; earlier hosts get no Run button. */
+function canOpenTerminals(client: PluginClientContext): boolean {
+  const paseo = (client as { paseo?: { terminals?: { create?: unknown } } }).paseo;
+  return typeof paseo?.terminals?.create === "function";
+}
+
 export function getRuntime(release: Release): RuntimeAdapter {
   return (
     runtimeGlobal.smoothChatRuntime ??

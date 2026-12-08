@@ -11,7 +11,12 @@ import { installSentComments } from "./client/sent-comments";
 import { createSettingsScreen, createStatusStore, type StatusStore } from "./client/settings";
 import { createLibraryPanel, LIBRARY_PANEL_ID, type LibraryBridge } from "./client/library";
 import { holdAttachmentSeparatorById } from "./client/attachment-separator";
-import { ANDROID_APP_MODULES, appBridge, holdCommentPatches } from "./client/native/app";
+import {
+  ANDROID_APP_MODULES,
+  appBridge,
+  holdCommentPatches,
+  rawPopoverCanvas,
+} from "./client/native/app";
 import { modulesForBuild } from "./client/native/modules";
 import { openCommentList } from "./client/native/comment-menu";
 import { registerCommentPills } from "./client/native/comment-pills";
@@ -130,7 +135,7 @@ function installNative(
       const release = holdCommentPatches(appModules, (attachment) =>
         openCommentList(bridge, attachment),
       );
-      const removePills = registerCommentPills(client, bridge);
+      const removePills = registerCommentPills(client, bridge, rawPopoverCanvas(buildKey));
       return () => {
         removePills();
         release();

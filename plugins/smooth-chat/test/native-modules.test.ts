@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { holdAttachmentSeparatorById } from "../client/attachment-separator";
-import { ANDROID_APP_MODULES, appBridge } from "../client/native/app";
+import { ANDROID_APP_MODULES, appBridge, rawPopoverCanvas } from "../client/native/app";
 import { guardedRequire, modulesForBuild } from "../client/native/modules";
 import { ANDROID_FORM_MODULES, installPickerOrderNative } from "../client/picker-order.native";
 
@@ -170,10 +170,25 @@ test("0.16.1, 0.16.2 and 0.17.x have entries with the IDs from the APKs", () => 
     attachments: 6138,
   });
   assert.equal(ANDROID_FORM_MODULES["98:5290583"], 7061);
+  // 0.19.2 and 0.19.3 keep them under their own keys; 0.20.0 moves every one
+  // (docs/qa-evidence/paseo-0.20.0/android-apk-keys.txt).
+  assert.equal(ANDROID_APP_MODULES["98:5293268"], ANDROID_APP_MODULES["98:5290583"]);
+  assert.equal(ANDROID_APP_MODULES["98:5293303"], ANDROID_APP_MODULES["98:5290583"]);
+  assert.deepEqual(ANDROID_APP_MODULES["98:4437183"], {
+    draftStore: 4633,
+    layoutStore: 910,
+    focusedChat: 6701,
+    navigation: 2612,
+    submit: 5850,
+    actions: 5816,
+    buttons: 5571,
+    attachments: 5670,
+  });
+  assert.equal(ANDROID_FORM_MODULES["98:4437183"], 7142);
   const keys = Object.keys(ANDROID_APP_MODULES);
-  assert.equal(keys[keys.length - 1], "98:5290583", "0.19.x is the newest entry");
+  assert.equal(keys[keys.length - 1], "98:4437183", "0.20.0 is the newest entry");
   const formKeys = Object.keys(ANDROID_FORM_MODULES);
-  assert.equal(formKeys[formKeys.length - 1], "98:5290583", "0.19.x is the newest form entry");
+  assert.equal(formKeys[formKeys.length - 1], "98:4437183", "0.20.0 is the newest form entry");
   for (const key of [
     "98:5046428",
     "98:5048616",
@@ -183,6 +198,9 @@ test("0.16.1, 0.16.2 and 0.17.x have entries with the IDs from the APKs", () => 
     "98:5099951",
     "98:5142682",
     "98:5290583",
+    "98:5293268",
+    "98:5293303",
+    "98:4437183",
   ])
     withApp(appModules(key), ({ fatal }) => {
       assert.ok(appBridge(ANDROID_APP_MODULES[key]), `comments and Library writes on for ${key}`);
@@ -277,4 +295,12 @@ test("without a Metro loader nothing is required", () => {
   } finally {
     scope.__r = saved;
   }
+});
+
+test("0.20.0 and builds missing from the table give popovers a raw canvas", () => {
+  assert.equal(rawPopoverCanvas("98:4437183"), true);
+  assert.equal(rawPopoverCanvas("98:1"), true, "a newer build");
+  assert.equal(rawPopoverCanvas(null), true);
+  for (const key of ["98:5290583", "98:5293303", "98:5142682", "98:4863180"])
+    assert.equal(rawPopoverCanvas(key), false, key);
 });

@@ -17,8 +17,12 @@ interface AgentLike {
   status?: string;
 }
 
-export function registerCommentPills(client: PluginClientContext, bridge: AppBridge): () => void {
-  const Content = createCommentSheet(client, bridge);
+export function registerCommentPills(
+  client: PluginClientContext,
+  bridge: AppBridge,
+  rawPopover: boolean,
+): () => void {
+  const Content = createCommentSheet(client, bridge, rawPopover);
   const pills = new Map<
     string,
     { workspaceId: string; pill: PluginButtonRegistration<PluginText> }

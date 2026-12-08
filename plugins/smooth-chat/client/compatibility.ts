@@ -1,4 +1,10 @@
-import { MODULE_IDS, MODULE_SPECS, OPTIONAL_MODULE_SPECS, type ModuleIds } from "./host-contracts";
+import {
+  INPUT_MARKED_SPEC,
+  MODULE_IDS,
+  MODULE_SPECS,
+  OPTIONAL_MODULE_SPECS,
+  type ModuleIds,
+} from "./host-contracts";
 import { findModuleIds } from "./module-discovery";
 import { PLUGIN_ID } from "../shared/comments";
 
@@ -29,9 +35,12 @@ export type Identification = { kind: "release"; release: Release } | { kind: "in
 const DISCOVERED_KEY = `${PLUGIN_ID}:discovered-modules`;
 
 export async function identifyRelease(): Promise<Identification | null> {
-  const url = Array.from(document.scripts)
-    .map((script) => script.src)
-    .find((src) => /\/index-[a-f\d]+\.js(?:\?|$)/.test(src));
+  // Paseo 0.20.0 adds lazy chunks named index-<hash>.js to <head>, ahead of the entry's
+  // deferred tag, so the deferred one wins.
+  const entries = Array.from(document.scripts).filter((script) =>
+    /\/index-[a-f\d]+\.js(?:\?|$)/.test(script.src),
+  );
+  const url = (entries.find((script) => script.defer) ?? entries[0])?.src;
   if (!url) return null;
   const cached = readDiscovered(url);
   if (cached) return { kind: "release", release: { version: null, ids: cached } };
@@ -45,7 +54,9 @@ export async function identifyRelease(): Promise<Identification | null> {
   const version = RELEASES[hash as keyof typeof RELEASES];
   if (version) return { kind: "release", release: { version, ids: MODULE_IDS[version] } };
   const source = new TextDecoder().decode(bytes);
-  const required = findModuleIds(source, MODULE_SPECS);
+  const required =
+    findModuleIds(source, MODULE_SPECS) ??
+    findModuleIds(source, { ...MODULE_SPECS, input: INPUT_MARKED_SPEC });
   if (!required) return { kind: "incompatible" };
   const ids: ModuleIds = { ...required };
   for (const [key, spec] of Object.entries(OPTIONAL_MODULE_SPECS))

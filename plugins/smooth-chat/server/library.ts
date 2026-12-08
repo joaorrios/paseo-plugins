@@ -1,7 +1,8 @@
 // Reads a session's timeline for the Library and keeps what it read, so a refresh fetches only
-// the new entries. Paths are resolved against the session's folder and must exist.
+// the new entries. Paths are resolved against the session's folder and must exist. A preview reads
+// only files Paseo's daemon would serve to this chat (`./workspace-paths`).
 import { execFile } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
@@ -17,6 +18,7 @@ import {
   type LibraryItem,
   type Raw,
 } from "../shared/library";
+import { authorizedFile, workspaceRoots } from "./workspace-paths";
 
 const PAGE = 400;
 /** Older history past this many entries is left out of a first read. */
@@ -162,7 +164,7 @@ function sips(args: string[]): Promise<string> {
 
 /** Writes `file` scaled by `args` in `format` and returns it as a data URI. */
 async function scaledUri(file: string, args: string[], png: boolean): Promise<string> {
-  const folder = await mkdtemp(path.join(tmpdir(), "chat-plus-thumb-"));
+  const folder = await mkdtemp(path.join(tmpdir(), "smooth-chat-thumb-"));
   const out = path.join(folder, png ? "thumb.png" : "thumb.jpg");
   try {
     const format = png
@@ -248,12 +250,15 @@ export async function libraryThumbnail(
   file: string,
   size?: number,
 ): Promise<string | null> {
-  if (!MIME[path.extname(file).toLowerCase()] || !existsSync(file)) return null;
+  if (!MIME[path.extname(file).toLowerCase()]) return null;
   const { raws, cwd } = cache.get(agentId) ?? (await read(paseo, agentId));
-  // Only files this session named, so the RPC cannot read arbitrary paths.
+  // Only images this session named, so the RPC cannot ask for any path...
   if (!raws.some((raw) => raw.found.kind === "image" && absolute(cwd, raw.found.value) === file))
     return null;
-  return imageThumbnail(file, size);
+  // ...and a name in chat text is no permission: the daemon's own rule decides (./workspace-paths).
+  const real = await authorizedFile(await workspaceRoots(cwd), file);
+  if (!real || !MIME[path.extname(real).toLowerCase()]) return null;
+  return imageThumbnail(real, size);
 }
 
 /** The pixel size of an image the caller already checked it may read; null where unknown. */

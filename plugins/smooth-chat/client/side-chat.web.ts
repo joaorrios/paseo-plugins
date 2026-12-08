@@ -5,7 +5,7 @@
 // the composer, its draft and its attachments are never touched. Inside a Side Chat Plus
 // side chat the option is not offered: asking there would open a side chat of a side chat.
 
-import type { ComposerContextValue, NativeInput } from "./host-contracts";
+import type { ComposerContextValue } from "./host-contracts";
 import { translate } from "../shared/i18n";
 import { commentBlock } from "../shared/comments";
 
@@ -15,8 +15,6 @@ const COMMAND = "btw";
 /** Side Chat Plus marks its side agents with this label; Paseo sets the parent label. */
 const SIDE_LABEL = "side-chat-plus";
 const PARENT_LABEL = "paseo.parent-agent-id";
-/** Where 1.6.0 put a draft aside while `/btw` filled the composer. */
-const LEGACY_STORE_KEY = "session-comments:side-chat-drafts";
 
 export interface PluginSlashCommand {
   name?: unknown;
@@ -183,59 +181,3 @@ export async function askSideChat(
   }
 }
 
-interface Stash {
-  text: string;
-  attachments: unknown[];
-}
-
-function readStore(): Record<string, Stash> {
-  try {
-    const value = JSON.parse(localStorage.getItem(LEGACY_STORE_KEY) ?? "{}") as unknown;
-    return value && typeof value === "object" ? (value as Record<string, Stash>) : {};
-  } catch {
-    return {};
-  }
-}
-function writeStore(store: Record<string, Stash>): void {
-  try {
-    if (Object.keys(store).length) localStorage.setItem(LEGACY_STORE_KEY, JSON.stringify(store));
-    else localStorage.removeItem(LEGACY_STORE_KEY);
-  } catch {
-    // Nothing else to do: the draft stays in memory until the window closes.
-  }
-}
-
-const keyOf = (context: Pick<ComposerContextValue, "serverId" | "agentId">) =>
-  `${context.serverId}\u0000${context.agentId}`;
-
-/**
- * Drafts 1.6.0 put aside for a `/btw` question and had not restored yet. They come back
- * the way 1.6.0 brought them back: once their composer is empty, after the question is
- * sent (Paseo clears it) or cleared. Nothing new is ever stored here.
- */
-export class LegacySideChatDrafts {
-  private store = readStore();
-
-  pending(): boolean {
-    return Object.keys(this.store).length > 0;
-  }
-
-  check(context: ComposerContextValue, input: NativeInput | null): void {
-    const key = keyOf(context);
-    const stash = this.store[key];
-    if (!stash) return;
-    const text = input?.getText() ?? context.textSource.getSnapshot();
-    if (text.trim()) return;
-    delete this.store[key];
-    writeStore(this.store);
-    // Paseo clears text and attachments together; restore after it settles.
-    setTimeout(() => {
-      if (Array.isArray(stash.attachments) && stash.attachments.length)
-        context.onChangeAttachments((items) => [...stash.attachments, ...items]);
-      if (typeof stash.text === "string" && stash.text) {
-        if (input) input.replaceText(stash.text);
-        else context.onChangeText(stash.text);
-      }
-    }, 0);
-  }
-}
